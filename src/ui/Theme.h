@@ -141,16 +141,33 @@ private:
     Icon icon;
 };
 
-// Label that shows a dB value and can be clicked to type one.
-class ValueLabel : public juce::Label
+// How level read-outs are shown: dB, or percent like PulseAudio / pavucontrol
+// (cubic volume: 0 dB = 100 %, -6 dB ~ 79 %, +6 dB ~ 126 %).
+namespace levelDisplay
+{
+    bool percent();
+    void setPercent (bool);
+    juce::ChangeBroadcaster& changed(); // fires when the unit changes
+    float dbToPercent (float db);
+    float percentToDb (float pct);
+}
+
+// Label that shows a level and can be clicked to type one (in the current unit).
+// onValueTyped always receives dB.
+class ValueLabel : public juce::Label, private juce::ChangeListener
 {
 public:
     ValueLabel();
+    ~ValueLabel() override;
     void setDb (float db);
     std::function<void (float)> onValueTyped;
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { setDb (lastDb); }
+    float lastDb = 0.0f;
 };
 
 juce::String formatDb (float db, int decimals = 1);
+juce::String formatLevel (float db); // "-6.0 dB" or "79 %" depending on levelDisplay
 
 // Menu entry for a destructive action (remove, quit): shown in red.
 inline void addDangerItem (juce::PopupMenu& m, int id, const juce::String& text, bool enabled = true)

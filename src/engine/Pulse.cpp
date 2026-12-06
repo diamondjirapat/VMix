@@ -2,16 +2,23 @@
 
 namespace vm::pulse
 {
-juce::String run (const juce::StringArray& args, int timeoutMs)
+juce::String exec (const juce::StringArray& command, int timeoutMs, int* exitCode)
 {
+    if (exitCode != nullptr) *exitCode = -1;
     juce::ChildProcess p;
-    juce::StringArray full { "pactl" };
-    full.addArray (args);
-    if (! p.start (full, juce::ChildProcess::wantStdOut))
+    if (! p.start (command, juce::ChildProcess::wantStdOut))
         return {};
     auto out = p.readAllProcessOutput();
-    p.waitForProcessToFinish (timeoutMs);
+    if (p.waitForProcessToFinish (timeoutMs) && exitCode != nullptr)
+        *exitCode = (int) p.getExitCode();
     return out;
+}
+
+juce::String run (const juce::StringArray& args, int timeoutMs)
+{
+    juce::StringArray full { "pactl" };
+    full.addArray (args);
+    return exec (full, timeoutMs);
 }
 
 static int loadNullSink (const juce::String& nodeName, const juce::String& description, bool asSource)
@@ -52,7 +59,30 @@ void cleanupOrphans (const juce::String& prefix)
 
 void setDefaultSink (const juce::String& n)   { run ({ "set-default-sink", n }); }
 void setDefaultSource (const juce::String& n) { run ({ "set-default-source", n }); }
-void moveSinkInput (int idx, const juce::String& sink) { run ({ "move-sink-input", juce::String (idx), sink }); }
+bool moveSinkInput (int idx, const juce::String& sink)
+{
+    int code = -1;
+    exec ({ "pactl", "move-sink-input", juce::String (idx), sink }, 3000, &code);
+    return code == 0;
+}
+
+juce::String fallbackSink (const juce::String& leaving, const juce::String& ownPrefix, const juce::String& preferred)
+{
+    auto def = run ({ "get-default-sink" }).trim();
+    if (def.isNotEmpty() && def != leaving) return def;
+    juce::String real, any;
+    auto json = juce::JSON::parse (run ({ "-f", "json", "list", "sinks" }));
+    if (auto* arr = json.getArray())
+        for (auto& d : *arr)
+        {
+            auto n = d["name"].toString();
+            if (n.isEmpty() || n == leaving) continue;
+            if (preferred.isNotEmpty() && d["description"].toString() == preferred) return n;
+            if (real.isEmpty() && ! n.startsWith (ownPrefix)) real = n;
+            if (any.isEmpty()) any = n;
+        }
+    return real.isNotEmpty() ? real : any;
+}
 
 static juce::String describe (const char* listWhat, const char* getDefault)
 {

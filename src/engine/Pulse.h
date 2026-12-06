@@ -20,7 +20,15 @@ namespace vm::pulse
 
     void setDefaultSink (const juce::String& nodeName);
     void setDefaultSource (const juce::String& nodeName);
-    void moveSinkInput (int sinkInputIndex, const juce::String& sinkName);
+    // false if pactl refused, e.g. for streams flagged "don't move" (node.dont-reconnect)
+    bool moveSinkInput (int sinkInputIndex, const juce::String& sinkName);
+
+    // The sink an app should go back to when it is taken off `leaving`: the
+    // default sink, or (if `leaving` is the default) the sink described as
+    // `preferredDescription`, else the first other real output, skipping sinks
+    // whose name starts with `ownPrefix`. "" if none.
+    juce::String fallbackSink (const juce::String& leaving, const juce::String& ownPrefix,
+                               const juce::String& preferredDescription = {});
 
     // Returns the description of the current default sink ("" if unknown).
     juce::String defaultSinkDescription();
@@ -28,4 +36,7 @@ namespace vm::pulse
 
     // Runs pactl and returns stdout ("" on failure).
     juce::String run (const juce::StringArray& args, int timeoutMs = 3000);
+
+    // Runs any command (args[0] is the program); returns stdout, exit code in *exitCode (-1 if it didn't run).
+    juce::String exec (const juce::StringArray& command, int timeoutMs = 3000, int* exitCode = nullptr);
 }

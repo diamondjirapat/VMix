@@ -25,6 +25,8 @@ public:
 
     bool runInBackground() const;
     void setRunInBackground (bool);
+    bool showLevelsAsPercent() const;
+    void setShowLevelsAsPercent (bool);
     static bool autostartEnabled();
     static void setAutostart (bool);
 

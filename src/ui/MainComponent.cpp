@@ -121,6 +121,7 @@ void MainComponent::RowStrip::paint (juce::Graphics& g)
 
 MainComponent::MainComponent (Core& c, AppControl& a) : core (c), app (a), monitorBar (c.engine)
 {
+    levelDisplay::setPercent (core.showLevelsAsPercent());
     title.setText (kAppName, juce::dontSendNotification);
     title.setFont (theme::font (16.0f, true));
     addAndMakeVisible (title);
@@ -535,7 +536,8 @@ void MainComponent::addMix()
 {
     auto& eng = core.engine;
     if (eng.getNumBuses() >= kMaxBuses) return;
-    eng.addBus ("Mix " + juce::String (eng.getNumBuses() + 1), false);
+    if (auto* b = eng.addBus ("Mix " + juce::String (eng.getNumBuses() + 1), false))
+        for (auto& s : eng.getStrips()) s->sendOn[(size_t) b->slot] = false; // start empty: route by hand
     rebuild();
     view.setViewPosition (body.getWidth(), view.getViewPositionY());
 }
@@ -553,15 +555,17 @@ void MainComponent::showAddChannelMenu (juce::Component* target)
     {
         if (safe == nullptr) return;
         auto& eng = safe->core.engine;
+        Strip* s = nullptr;
         if (r == 1)
-            eng.addStrip (Strip::Kind::Virtual, "App " + juce::String ((int) eng.getStrips().size() + 1));
+            s = eng.addStrip (Strip::Kind::Virtual, "App " + juce::String ((int) eng.getStrips().size() + 1));
         else if (r >= 100 && r - 100 < devices.size())
         {
             auto d = devices[r - 100];
             auto shortName = d.upToFirstOccurrenceOf (" Analog", false, false).upToFirstOccurrenceOf (" Digital", false, false).substring (0, 24);
-            eng.addStrip (Strip::Kind::Input, shortName, d);
+            s = eng.addStrip (Strip::Kind::Input, shortName, d);
         }
-        else return;
+        if (s == nullptr) return;
+        for (auto& on : s->sendOn) on = false; // start unrouted: pick its mixes by hand
         safe->rebuild();
         safe->view.setViewPosition (safe->view.getViewPositionX(), safe->body.getHeight());
     });
@@ -573,6 +577,9 @@ void MainComponent::showSettingsMenu()
     m.addSectionHeader ("Background");
     m.addItem (1, "Keep running when the window is closed", true, core.runInBackground());
     m.addItem (2, "Start on login (in the background)", true, Core::autostartEnabled());
+    m.addSectionHeader ("Level display");
+    m.addItem (5, "Decibels (dB)", true, ! levelDisplay::percent());
+    m.addItem (6, "Percent (%)", true, levelDisplay::percent());
     m.addSeparator();
     m.addItem (3, "Hide window");
     addDangerItem (m, 4, "Quit " + juce::String (kAppName));
@@ -584,6 +591,11 @@ void MainComponent::showSettingsMenu()
         else if (r == 2) Core::setAutostart (! Core::autostartEnabled());
         else if (r == 3) safe->app.hideWindow();
         else if (r == 4) safe->app.quitApp();
+        else if (r == 5 || r == 6)
+        {
+            safe->core.setShowLevelsAsPercent (r == 6);
+            levelDisplay::setPercent (r == 6);
+        }
     });
 }
 

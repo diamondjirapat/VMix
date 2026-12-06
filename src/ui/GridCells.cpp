@@ -389,12 +389,17 @@ void ChannelHeader::showMenu()
     std::vector<AppRouter::App> apps;
     if (strip.kind == Strip::Kind::Virtual)
     {
-        juce::PopupMenu appMenu;
+        juce::PopupMenu appMenu, removeMenu;
         apps = actions.router().getApps();
         for (int i = 0; i < (int) apps.size(); ++i)
-            appMenu.addItem (1000 + i, apps[(size_t) i].name, true, apps[(size_t) i].sinkName == strip.sinkNodeName);
+        {
+            const bool here = apps[(size_t) i].sinkName == strip.sinkNodeName;
+            appMenu.addItem (1000 + i, apps[(size_t) i].name, true, here); // ticked: click again to remove
+            if (here) removeMenu.addItem (3000 + i, apps[(size_t) i].name);
+        }
         if (apps.empty()) appMenu.addItem (-1, "No apps are playing audio", false);
         m.addSubMenu ("Route app here", appMenu);
+        m.addSubMenu ("Remove app from channel", removeMenu, removeMenu.getNumItems() > 0);
         m.addItem (2, "Make default system output");
     }
     else
@@ -420,9 +425,14 @@ void ChannelHeader::showMenu()
                          else if (r == 2) pulse::setDefaultSink (self.strip.sinkNodeName);
                          else if (r == 5) self.actions.removeStripLater (&self.strip);
                          else if (r >= 2000 && r - 2000 < devices.size()) { e.setStripDevice (&self.strip, devices[r - 2000]); self.updateSubtitle(); }
-                         else if (r >= 1000 && r - 1000 < (int) apps.size())
+                         else if ((r >= 1000 && r - 1000 < (int) apps.size()) || (r >= 3000 && r - 3000 < (int) apps.size()))
                          {
-                             self.actions.router().moveApp (apps[(size_t) (r - 1000)].index, self.strip.sinkNodeName);
+                             auto& app = apps[(size_t) (r % 1000)];
+                             auto& router = self.actions.router();
+                             if (r >= 3000 || app.sinkName == self.strip.sinkNodeName)
+                                 router.unrouteApp (app.index, self.strip.sinkNodeName, e.getMonitorDevice());
+                             else
+                                 router.moveApp (app.index, self.strip.sinkNodeName);
                              juce::Timer::callAfterDelay (400, [safe] { if (safe) safe->updateSubtitle(); });
                          }
                      });

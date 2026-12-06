@@ -13,6 +13,36 @@ juce::String formatDb (float db, int decimals)
     return (db > 0.05f ? "+" : "") + juce::String (db, decimals);
 }
 
+namespace levelDisplay
+{
+    static bool usePercent = false;
+    bool percent() { return usePercent; }
+    void setPercent (bool p)
+    {
+        if (p == usePercent) return;
+        usePercent = p;
+        changed().sendChangeMessage();
+    }
+    juce::ChangeBroadcaster& changed()
+    {
+        static juce::ChangeBroadcaster b;
+        return b;
+    }
+    float dbToPercent (float db) { return std::cbrt (dbToGain (db)) * 100.0f; }
+    float percentToDb (float pct)
+    {
+        const float v = juce::jmax (0.0f, pct) / 100.0f;
+        return gainToDb (v * v * v);
+    }
+}
+
+juce::String formatLevel (float db)
+{
+    if (levelDisplay::percent())
+        return juce::String (juce::roundToInt (levelDisplay::dbToPercent (db))) + " %";
+    return formatDb (db) + " dB";
+}
+
 //==============================================================================
 Theme::Theme()
 {
@@ -440,14 +470,29 @@ ValueLabel::ValueLabel()
     onTextChange = [this]
     {
         auto t = getText().trim().toLowerCase();
-        const float v = t.startsWith ("-inf") || t.startsWith (u8 ("-\xe2\x88\x9e")) ? -100.0f : t.getFloatValue();
+        float v;
+        if (t.startsWith ("-inf") || t.startsWith (u8 ("-\xe2\x88\x9e")))
+            v = -100.0f;
+        else if (t.endsWith ("db"))
+            v = t.getFloatValue();
+        else if (t.endsWith ("%") || levelDisplay::percent())
+            v = levelDisplay::percentToDb (t.getFloatValue());
+        else
+            v = t.getFloatValue();
         if (onValueTyped) onValueTyped (juce::jlimit (-100.0f, 6.0f, v));
     };
+    levelDisplay::changed().addChangeListener (this);
+}
+
+ValueLabel::~ValueLabel()
+{
+    levelDisplay::changed().removeChangeListener (this);
 }
 
 void ValueLabel::setDb (float db)
 {
+    lastDb = db;
     if (! isBeingEdited())
-        setText (formatDb (db) + " dB", juce::dontSendNotification);
+        setText (formatLevel (db), juce::dontSendNotification);
 }
 }

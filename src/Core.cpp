@@ -52,6 +52,8 @@ void Core::timerCallback()
 
 bool Core::runInBackground() const   { return settings->getBoolValue ("runInBackground", true); }
 void Core::setRunInBackground (bool b) { settings->setValue ("runInBackground", b); settings->saveIfNeeded(); }
+bool Core::showLevelsAsPercent() const  { return settings->getBoolValue ("levelsAsPercent", false); }
+void Core::setShowLevelsAsPercent (bool b) { settings->setValue ("levelsAsPercent", b); settings->saveIfNeeded(); }
 
 static juce::File autostartDir()
 {
